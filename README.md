@@ -6,7 +6,9 @@ It currently serves the livestream status of the Open Home Foundation's YouTube
 channels — Home Assistant, ESPHome, Open Home Foundation and Music Assistant —
 so the project websites can show upcoming, live and recently-ended streams, and
 the events of the foundation's Luma calendars, read from their iCalendar feeds,
-so the sites can show meetups and other community events.
+so the sites can show meetups and other community events, and the latest post
+on each of the foundation's brands' social media profiles, read from
+[Buffer](https://buffer.com), so the sites can show them in one consistent shape.
 
 Built to the [OHF engineering standards](https://standards.openhomefoundation.org):
 NestJS on Node LTS, TypeScript in strict mode, pnpm, and Mise for task running.
@@ -29,15 +31,18 @@ Interactive documentation is generated from the code and served at
 [`/docs`](http://localhost:3000/docs), with the OpenAPI document itself at
 `/docs-json` (and `/docs-yaml`).
 
-| Method | Path                | Description                                       |
-| ------ | ------------------- | ------------------------------------------------- |
-| `GET`  | `/livestream`       | Livestream status for every configured channel    |
-| `GET`  | `/livestream/:slug` | Status for one channel; `404` for an unknown slug |
-| `GET`  | `/events`           | Every configured Luma calendar with its events    |
-| `GET`  | `/events/:slug`     | One calendar's events; `404` for an unknown slug  |
-| `GET`  | `/__heartbeat__`    | Application health probe                          |
-| `GET`  | `/__lbheartbeat__`  | Load-balancer probe                               |
-| `GET`  | `/__version__`      | Running build's version and commit                |
+| Method | Path                        | Description                                                                                         |
+| ------ | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET`  | `/livestream`               | Livestream status for every configured channel                                                      |
+| `GET`  | `/livestream/:slug`         | Status for one channel; `404` for an unknown slug                                                   |
+| `GET`  | `/events`                   | Every configured Luma calendar with its events                                                      |
+| `GET`  | `/events/:slug`             | One calendar's events; `404` for an unknown slug                                                    |
+| `GET`  | `/socials`                  | Every brand with the latest post on each network                                                    |
+| `GET`  | `/socials/:brand`           | One brand's networks; `404` for an unknown brand                                                    |
+| `GET`  | `/socials/:brand/:platform` | One brand on one network, e.g. `/socials/home-assistant/instagram`; `404` if the brand is not on it |
+| `GET`  | `/__heartbeat__`            | Application health probe                                                                            |
+| `GET`  | `/__lbheartbeat__`          | Load-balancer probe                                                                                 |
+| `GET`  | `/__version__`              | Running build's version and commit                                                                  |
 
 A livestream entry looks like this:
 
@@ -95,6 +100,46 @@ and when the block only holds Luma's "Check event page for more details."
 no-venue placeholder. As with livestreams, `updatedAt` moves only when the
 served content changes.
 
+A socials brand entry looks like this — `/socials/:brand/:platform` serves one
+item of `platforms` on its own:
+
+```json
+{
+  "brand": "home-assistant",
+  "platforms": [
+    {
+      "platform": "instagram",
+      "platformName": "Instagram",
+      "handle": "homeassistant",
+      "displayName": "Home Assistant",
+      "avatar": "https://…/avatar.png",
+      "profileUrl": "https://www.instagram.com/homeassistant",
+      "latestPost": {
+        "id": "6650f1c2a1b2c3d4e5f60718",
+        "content": "Home Assistant 2026.12 is here! 🎉",
+        "image": "https://…/release.jpg",
+        "url": "https://www.instagram.com/p/ABC123/",
+        "publishedAt": "2026-12-03T18:00:00.000Z",
+        "likes": 412,
+        "comments": 37
+      }
+    }
+  ],
+  "updatedAt": "2026-12-03T18:30:00.000Z"
+}
+```
+
+Every network is served in that one shape. `platform` is one of `bluesky`,
+`facebook`, `google-business`, `instagram`, `linkedin`, `mastodon`, `pinterest`,
+`substack`, `threads`, `tiktok`, `whatsapp`, `x` or `youtube`. `title` appears
+only on networks whose posts have one (YouTube, Pinterest, Facebook reels).
+`image` is the post's first image, or a video's thumbnail. `likes` is Buffer's
+normalized `reactions` count (Instagram and X likes, Mastodon favourites,
+Facebook reactions) and `comments` its `comments` count. Both are **absent, not
+zero**, until the network has reported them: Buffer collects metrics once a day,
+so a new post goes up to a day without them. Only posts published _through
+Buffer_ are visible — a post made natively in the Instagram app is not.
+
 Every response carries the security headers [helmet](https://helmetjs.github.io)
 applies by default, including a `Content-Security-Policy`, `nosniff`, and HSTS.
 The defaults are used unchanged; `test/security.e2e-spec.ts` asserts them and
@@ -118,6 +163,8 @@ committed). In production these are set on the container.
 | `YOUTUBE_API_KEY`     | yes      | YouTube Data API v3 key, used to classify videos    |
 | `LIVESTREAM_CHANNELS` | yes      | Channels to track, as `handle:slug` pairs           |
 | `EVENTS_CALENDARS`    | yes      | Luma calendars to serve, as `calendarId:slug` pairs |
+| `BUFFER_API_TOKEN`    | no       | Buffer personal API key, used by `/socials`         |
+| `SOCIAL_BRANDS`       | no       | Brands to serve, as `slug:channelId\|channelId`     |
 | `CORS_ORIGINS`        | no       | Sites allowed to read the API from a browser        |
 | `PORT`                | no       | Listen port, defaults to `3000`                     |
 
@@ -154,6 +201,32 @@ EVENTS_CALENDARS=cal-6Tm2FkWzoBpLXWr:home-assistant-meetups
 Calendar display names come from each feed's `X-WR-CALNAME` at runtime. The
 feeds are public, so no API key is involved; they are re-fetched every 15
 minutes, and a calendar whose fetch fails keeps serving what it served before.
+
+`SOCIAL_BRANDS` groups Buffer channels into brands, since Buffer itself has no
+notion of one — a single organization usually holds every profile:
+
+```
+SOCIAL_BRANDS=home-assistant:64a1…|64a2…,esphome:64b1…
+```
+
+- `slug` is the path the brand is served under (`/socials/<slug>`).
+- After the `:` come the brand's Buffer channel IDs, separated by `|`, in the
+  order they are served. `mise run buffer:channels` lists every channel the API
+  key can see with its ID, network and handle. A brand can have one channel per
+  network, because `/socials/:brand/:platform` names one.
+
+Network names, handles and avatars are read from Buffer at runtime. Unlike the
+other lists, `SOCIAL_BRANDS` is optional: left unset, `/socials` serves no
+brands and Buffer is never called. Set but malformed still fails startup. A
+channel ID Buffer does not know (disconnected, or mistyped) is logged and left
+out, without affecting the brand's other channels.
+
+`BUFFER_API_TOKEN` is a personal API key from
+[Buffer's API settings](https://publish.buffer.com/settings/api). It has to be a
+personal key rather than an OAuth app, because only personal keys can read post
+metrics. All keys on a Buffer account share one request budget — 600 requests a
+day on the Free plan — and this service spends three requests every 30 minutes,
+about 150 a day.
 
 `CORS_ORIGINS` is a comma-separated list of the origins allowed to read the API
 from a browser — the sites that consume it are deployed separately, so this is
@@ -211,10 +284,18 @@ videos.list (quota) ─▶ reconcile poll  ──┘
 Events are simpler: one fetch of each calendar's iCalendar feed every 15
 minutes, parsed in place — no API key, no quota, no per-event classification.
 
-Architecturally each feature is one Nest module (`src/livestream`, `src/events`)
+Socials are read from Buffer's GraphQL API every 30 minutes, in three requests
+however many brands there are: the account's organizations, every channel in
+them, and the latest sent post on each configured channel (one alias per
+channel, batched by Buffer's 30-alias limit). Channels are listed per
+organization rather than looked up by ID, because Buffer fails a whole query
+when one `channel(id)` lookup misses. A failed refresh keeps every brand serving
+what it served before.
+
+Architecturally each feature is one Nest module (`src/livestream`, `src/events`, `src/socials`)
 with a controller over an in-memory state map; there is no database. State is
 rebuilt from the upstream feeds on every boot. The low-level upstream calls
-live in dedicated client modules (`src/youtube`, `src/luma`) the feature
+live in dedicated client modules (`src/youtube`, `src/luma`, `src/buffer`) the feature
 modules import, so each external API is talked to from exactly one place.
 
 The C4 diagrams in [`docs/architecture`](docs/architecture) say the same thing at
@@ -227,15 +308,16 @@ sequences. Browse them with `mise run diagrams`.
 Tasks are defined in `.mise.toml` and delegate to `script/`, so local runs and CI
 execute the same code paths. Run `mise tasks` to list them all.
 
-| Task                | Does                                                          |
-| ------------------- | ------------------------------------------------------------- |
-| `mise run setup`    | Install dependencies, create `.env` if missing                |
-| `mise run update`   | Sync dependencies after pulling                               |
-| `mise run dev`      | Start the server in watch mode                                |
-| `mise run test`     | Unit and e2e tests                                            |
-| `mise run diagrams` | Browse the C4 architecture diagrams                           |
-| `mise run ci`       | The full gate: format, lint, typecheck, diagrams, test, build |
-| `mise run check`    | Same gate without the container build                         |
+| Task                       | Does                                                          |
+| -------------------------- | ------------------------------------------------------------- |
+| `mise run setup`           | Install dependencies, create `.env` if missing                |
+| `mise run update`          | Sync dependencies after pulling                               |
+| `mise run dev`             | Start the server in watch mode                                |
+| `mise run test`            | Unit and e2e tests                                            |
+| `mise run diagrams`        | Browse the C4 architecture diagrams                           |
+| `mise run buffer:channels` | List the Buffer channel IDs for `SOCIAL_BRANDS`               |
+| `mise run ci`              | The full gate: format, lint, typecheck, diagrams, test, build |
+| `mise run check`           | Same gate without the container build                         |
 
 Tests are Jest, with Supertest for the HTTP layer. Unit specs live beside the
 code as `*.spec.ts`; end-to-end specs live in `test/` as `*.e2e-spec.ts` and boot

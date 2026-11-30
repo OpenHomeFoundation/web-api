@@ -71,6 +71,18 @@ model {
     '''
   }
 
+  buffer = external 'Buffer' {
+    technology 'GraphQL over HTTPS'
+    description '''
+      The social media scheduling tool the foundation publishes through, and
+      the source of every social post this API serves: each channel's profile,
+      its latest sent post and that post's metrics, which Buffer normalizes
+      across networks and refreshes daily. Authenticated with a personal API
+      key, and rate limited per account (600 requests a day on the Free plan),
+      so it is read on a slow timer, never per request.
+    '''
+  }
+
   // The two elements below are described by the `deployments` repository
   // (Terraform Cloud workspace "web-api"), not by this one.
   edge = external 'Cloudflare' {
@@ -129,8 +141,9 @@ model {
       Public, read-only HTTP API for openhomefoundation.org. It reports the
       livestream status of the foundation's YouTube channels — live, upcoming,
       recently ended, or nothing — and the events of the foundation's Luma
-      calendars, so the project websites can show both without each of them
-      talking to YouTube or Luma.
+      calendars, and the latest post on each brand's social media profiles,
+      so the project websites can show them without each of them talking to
+      YouTube, Luma or Buffer.
     '''
 
     api = container 'Web API service' {
@@ -245,6 +258,50 @@ model {
         '''
       }
 
+      socialsController = component 'Socials controller' {
+        technology 'src/socials/socials.controller.ts'
+        description '''
+          GET /socials, GET /socials/:brand and GET /socials/:brand/:platform.
+          A pure read of already mapped state: a request never triggers a call
+          to Buffer, and an unknown brand or platform is a 404.
+        '''
+      }
+
+      brandConfig = component 'Brand configuration' {
+        technology 'src/socials/socials.brands.ts'
+        description '''
+          Parses SOCIAL_BRANDS into validated slug:channelIds groupings once,
+          at boot. Optional, unlike the other lists: unset means no brands and
+          no calls to Buffer; set but malformed fails startup.
+        '''
+      }
+
+      socialsService = component 'Socials service' {
+        technology 'src/socials/socials.service.ts'
+        description '''
+          Refreshes every brand every 30 minutes through the Buffer client and
+          maps each network's latest post onto one shape — title, content,
+          image, likes, comments. A failed refresh keeps the last good content.
+        '''
+      }
+
+      bufferClient = component 'Buffer client' {
+        technology 'src/buffer/buffer.client.ts'
+        description '''
+          The low-level Buffer surface: organizations, channels and latest sent
+          posts in three batched GraphQL queries, including the API key
+          handling. The one place the Buffer transport can change.
+        '''
+      }
+
+      socialsState = store 'Socials state' {
+        technology 'In-process Map'
+        description '''
+          The ready-to-serve platforms and latest posts per brand slug. Not a
+          database, for the same reason as the others: one refresh rebuilds it.
+        '''
+      }
+
       eventsState = store 'Calendar state' {
         technology 'In-process Map'
         description '''
@@ -287,6 +344,7 @@ model {
       // decision really do come first.
       bootstrap -[inproc]-> livestreamController 'routes /livestream'
       bootstrap -[inproc]-> eventsController 'routes /events'
+      bootstrap -[inproc]-> socialsController 'routes /socials'
       bootstrap -[inproc]-> healthController 'routes the probe endpoints'
       bootstrap -[inproc]-> gateway 'admits handshakes from the configured origins'
       livestreamController -[inproc]-> livestreamService 'reads the current status'
@@ -297,6 +355,10 @@ model {
       calendarConfig -[inproc]-> eventsService 'injects the validated calendar list at boot'
       livestreamService -[inproc]-> youtubeClient 'fetches feeds and classifies videos through'
       eventsService -[inproc]-> lumaClient 'fetches calendar feeds through'
+      socialsController -[inproc]-> socialsService 'reads the mapped posts'
+      socialsService -[inproc]-> socialsState 'maps into, and reads back'
+      brandConfig -[inproc]-> socialsService 'injects the validated brand list at boot'
+      socialsService -[inproc]-> bufferClient 'reads channels and latest posts through'
     }
   }
 
@@ -311,6 +373,7 @@ model {
 
   youtubeClient -[atom]-> feeds 'polls each channel feed every 5 min; skips the classify step when unchanged'
   youtubeClient -[rest]-> dataApi 'resolves handles, and classifies changed or imminent videos'
+  bufferClient -[https]-> buffer 'queries channels and latest sent posts every 30 min; keeps the last good content on failure'
   lumaClient -[ical]-> luma 'fetches each calendar feed every 15 min; keeps the last good content on failure'
 
   // Delivery path, as the release workflow performs it.

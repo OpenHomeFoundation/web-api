@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# List every channel the Buffer API key can see, as the IDs SOCIAL_BRANDS
+# needs: one line per channel with its ID, network and handle.
+#
+# Reads BUFFER_API_TOKEN from the environment, or from .env when it is not set.
+# Read-only: it sends two queries and changes nothing in Buffer.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if [[ -z "${BUFFER_API_TOKEN:-}" && -f .env ]]; then
+  BUFFER_API_TOKEN="$(grep -E '^BUFFER_API_TOKEN=' .env | tail -n 1 | cut -d= -f2-)"
+fi
+if [[ -z "${BUFFER_API_TOKEN:-}" ]]; then
+  echo "BUFFER_API_TOKEN is not set (in the environment or .env)" >&2
+  exit 1
+fi
+export BUFFER_API_TOKEN
+
+node --input-type=module <<'JS'
+const query = async (query, variables = {}) => {
+  const res = await fetch('https://api.buffer.com', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${process.env.BUFFER_API_TOKEN}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = await res.json();
+  if (!res.ok || body.errors?.length) {
+    throw new Error(
+      `Buffer API: ${res.status} ${JSON.stringify(body.errors ?? body)}`,
+    );
+  }
+  return body.data;
+};
+
+const { account } = await query('{ account { organizations { id name } } }');
+for (const org of account.organizations) {
+  const { channels } = await query(
+    'query ($id: OrganizationId!) { channels(input: { organizationId: $id }) { id service name displayName } }',
+    { id: org.id },
+  );
+  console.log(`# ${org.name}`);
+  for (const c of channels) {
+    console.log(`${c.id}  ${c.service.padEnd(14)}  ${c.name}${c.displayName ? ` (${c.displayName})` : ''}`);
+  }
+}
+JS
