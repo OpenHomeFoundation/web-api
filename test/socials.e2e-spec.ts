@@ -26,10 +26,11 @@ const CHANNELS = [
     id: 'ha-yt',
     organizationId: 'org1',
     service: 'youtube',
-    name: 'home_assistant',
+    // Buffer's name for a YouTube channel is its title, not its @handle.
+    name: 'Home Assistant',
     displayName: 'Home Assistant',
     avatar: 'https://cdn.example/ha-yt.png',
-    externalLink: 'https://www.youtube.com/@home_assistant',
+    externalLink: 'https://www.youtube.com/channel/UCbX3YkedQunLt7EQAdVxh7w',
   },
   {
     id: 'esp-x',
@@ -205,10 +206,9 @@ describe('Socials (e2e)', () => {
       {
         platform: 'youtube',
         platformName: 'YouTube',
-        handle: 'home_assistant',
         displayName: 'Home Assistant',
         avatar: 'https://cdn.example/ha-yt.png',
-        profileUrl: 'https://www.youtube.com/@home_assistant',
+        profileUrl: 'https://www.youtube.com/channel/UCbX3YkedQunLt7EQAdVxh7w',
         latestPost: {
           id: 'post-yt',
           title: '2026.12 Release Party',

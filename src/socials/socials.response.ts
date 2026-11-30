@@ -95,10 +95,14 @@ export class SocialPlatformResponse implements SocialPlatformInfo {
   platformName!: string;
 
   @ApiProperty({
-    description: "The profile's handle or username on the network.",
+    description:
+      "The profile's handle or username on the network, without a leading " +
+      '"@". Absent on networks where Buffer does not expose one (Bluesky, ' +
+      'Facebook, YouTube); use displayName there.',
     example: 'homeassistant',
+    required: false,
   })
-  handle!: string;
+  handle?: string;
 
   @ApiProperty({
     description: "The profile's display name, when the network has one.",
@@ -122,8 +126,10 @@ export class SocialPlatformResponse implements SocialPlatformInfo {
 
   @ApiProperty({
     description:
-      'The most recently published post. Absent when Buffer has sent nothing ' +
-      'on this profile — only posts published through Buffer are visible to it.',
+      'The most recent post published through Buffer. Posts made directly on ' +
+      'the network are invisible to Buffer, so this can be older than the ' +
+      "profile's real latest post. Absent when Buffer has sent nothing on " +
+      'this profile.',
     type: SocialPostResponse,
     required: false,
   })

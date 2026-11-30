@@ -272,7 +272,8 @@ model {
         description '''
           Parses SOCIAL_BRANDS into validated slug:channelIds groupings once,
           at boot. Optional, unlike the other lists: unset means no brands and
-          no calls to Buffer; set but malformed fails startup.
+          no calls to Buffer; set but malformed, or set without
+          BUFFER_API_TOKEN, fails startup.
         '''
       }
 
@@ -280,8 +281,9 @@ model {
         technology 'src/socials/socials.service.ts'
         description '''
           Refreshes every brand every 30 minutes through the Buffer client and
-          maps each network's latest post onto one shape — title, content,
-          image, likes, comments. A failed refresh keeps the last good content.
+          maps each network's latest post sent through Buffer onto one shape —
+          title, content, image, likes, comments. A failed refresh keeps the
+          last good content.
         '''
       }
 

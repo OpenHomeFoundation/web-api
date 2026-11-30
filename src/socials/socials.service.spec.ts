@@ -125,6 +125,18 @@ describe('SocialsService', () => {
     expect(ha.platforms[1].latestPost).toBeUndefined();
   });
 
+  it('serves a handle only on networks where Buffer exposes one', async () => {
+    await service.refresh();
+
+    expect(service.getPlatform('home-assistant', 'x').handle).toBe(
+      'ha-x-handle',
+    );
+    // Buffer's name for a Bluesky channel is its display name, not a handle.
+    const bluesky = service.getPlatform('esphome', 'bluesky');
+    expect(bluesky.handle).toBeUndefined();
+    expect(bluesky.displayName).toBe('esp-bsky display');
+  });
+
   it('only asks Buffer for posts on configured channels it knows', async () => {
     await service.refresh();
 

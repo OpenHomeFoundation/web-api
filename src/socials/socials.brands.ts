@@ -19,6 +19,7 @@ const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CHANNEL_ID_PATTERN = /^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]+$/;
 
 const ENV_VAR = 'SOCIAL_BRANDS';
+const TOKEN_ENV_VAR = 'BUFFER_API_TOKEN';
 const FORMAT =
   'expected a comma-separated list of slug:channelId pairs, with several channel IDs for one brand separated by "|"';
 
@@ -65,6 +66,25 @@ export function parseBrands(raw: string | undefined): Brand[] {
       }
       owners.set(id, slug);
     }
+  }
+  return brands;
+}
+
+/**
+ * The brands to serve, checked against the rest of the socials configuration
+ * at startup. Brands are read through Buffer, so configuring any without
+ * BUFFER_API_TOKEN fails the boot, rather than starting a service that logs an
+ * error every refresh and serves every brand empty.
+ */
+export function loadBrands(
+  raw: string | undefined,
+  token: string | undefined,
+): Brand[] {
+  const brands = parseBrands(raw);
+  if (brands.length > 0 && !token?.trim()) {
+    throw new Error(
+      `${ENV_VAR} is set but ${TOKEN_ENV_VAR} is not: the brands are read from Buffer, so set the Buffer API key or unset ${ENV_VAR}`,
+    );
   }
   return brands;
 }

@@ -12,32 +12,55 @@ import { Brand, SOCIAL_BRANDS } from './socials.brands';
 
 /**
  * How each Buffer service is served: the slug used in the API path and the
- * `platform` field, and a display name. Most slugs are Buffer's own service
- * name; the exceptions are the networks whose public name differs, so our URLs
+ * `platform` field, a display name, and whether Buffer's channel `name` is the
+ * profile's handle on that network. Most slugs are Buffer's own service name;
+ * the exceptions are the networks whose public name differs, so our URLs
  * follow what people call the network rather than Buffer's enum. A service
  * Buffer adds later falls back to its own name (see platformOf).
+ *
+ * `handle` is only true where Buffer's `name` has been seen to be the handle.
+ * On Bluesky, Facebook and YouTube it is the display name ("Home Assistant"),
+ * and Buffer exposes no other field holding the handle, so those profiles are
+ * served without one rather than with a display name a client would render as
+ * "@Home Assistant".
  */
-const PLATFORMS: Record<string, { slug: string; name: string }> = {
-  bluesky: { slug: 'bluesky', name: 'Bluesky' },
-  facebook: { slug: 'facebook', name: 'Facebook' },
-  googlebusiness: { slug: 'google-business', name: 'Google Business' },
-  instagram: { slug: 'instagram', name: 'Instagram' },
-  linkedin: { slug: 'linkedin', name: 'LinkedIn' },
-  mastodon: { slug: 'mastodon', name: 'Mastodon' },
-  pinterest: { slug: 'pinterest', name: 'Pinterest' },
-  substack: { slug: 'substack', name: 'Substack' },
-  threads: { slug: 'threads', name: 'Threads' },
-  tiktok: { slug: 'tiktok', name: 'TikTok' },
-  twitter: { slug: 'x', name: 'X' },
-  whatsapp: { slug: 'whatsapp', name: 'WhatsApp' },
-  youtube: { slug: 'youtube', name: 'YouTube' },
+interface Platform {
+  slug: string;
+  name: string;
+  handle: boolean;
+}
+
+const PLATFORMS: Record<string, Platform> = {
+  bluesky: { slug: 'bluesky', name: 'Bluesky', handle: false },
+  facebook: { slug: 'facebook', name: 'Facebook', handle: false },
+  googlebusiness: {
+    slug: 'google-business',
+    name: 'Google Business',
+    handle: false,
+  },
+  instagram: { slug: 'instagram', name: 'Instagram', handle: true },
+  linkedin: { slug: 'linkedin', name: 'LinkedIn', handle: true },
+  mastodon: { slug: 'mastodon', name: 'Mastodon', handle: true },
+  pinterest: { slug: 'pinterest', name: 'Pinterest', handle: false },
+  substack: { slug: 'substack', name: 'Substack', handle: false },
+  threads: { slug: 'threads', name: 'Threads', handle: false },
+  tiktok: { slug: 'tiktok', name: 'TikTok', handle: false },
+  twitter: { slug: 'x', name: 'X', handle: true },
+  whatsapp: { slug: 'whatsapp', name: 'WhatsApp', handle: false },
+  youtube: { slug: 'youtube', name: 'YouTube', handle: false },
 };
 
-export const platformOf = (service: string): { slug: string; name: string } =>
+export const platformOf = (service: string): Platform =>
   PLATFORMS[service] ?? {
     slug: service.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
     name: service,
+    // Unverified, so not trusted to be a handle.
+    handle: false,
   };
+
+/** Empty strings from Buffer are absent values to us. */
+const optional = (value: string): string | undefined =>
+  value ? value : undefined;
 
 export interface SocialPostInfo {
   /** Buffer's post ID. */
@@ -66,15 +89,23 @@ export interface SocialPlatformInfo {
   platform: string;
   /** Human-friendly platform name, e.g. "Instagram". */
   platformName: string;
-  /** The profile's handle or username on the network. */
-  handle: string;
+  /**
+   * The profile's handle or username on the network, without a leading "@".
+   * Absent on networks where Buffer does not expose one (Bluesky, Facebook,
+   * YouTube); use displayName there.
+   */
+  handle?: string;
   /** The profile's display name, when the network has one. */
   displayName?: string;
   /** The profile's avatar image. */
   avatar?: string;
   /** The profile on the network. */
   profileUrl?: string;
-  /** The most recently published post. Absent when nothing has been sent. */
+  /**
+   * The most recent post published through Buffer. Posts made directly on the
+   * network are invisible to Buffer, so this can be older than the profile's
+   * real latest post. Absent when Buffer has sent nothing on this profile.
+   */
   latestPost?: SocialPostInfo;
 }
 
@@ -229,7 +260,7 @@ export class SocialsService implements OnModuleInit, OnModuleDestroy {
       if (!channel) {
         continue;
       }
-      const { slug, name } = platformOf(channel.service);
+      const { slug, name, handle } = platformOf(channel.service);
       // /socials/:brand/:platform can only name one channel per network.
       if (platforms.some((p) => p.platform === slug)) {
         this.logger.warn(
@@ -241,7 +272,7 @@ export class SocialsService implements OnModuleInit, OnModuleDestroy {
       platforms.push({
         platform: slug,
         platformName: name,
-        handle: channel.name,
+        handle: handle ? optional(channel.name) : undefined,
         displayName: channel.displayName,
         avatar: channel.avatar,
         profileUrl: channel.externalLink,

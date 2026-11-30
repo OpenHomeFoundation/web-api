@@ -129,6 +129,17 @@ item of `platforms` on its own:
 }
 ```
 
+Everything comes from Buffer, which shapes two fields:
+
+- `latestPost` is the most recent post **published through Buffer**. Buffer
+  cannot see posts made directly on the network, so on a profile that mostly
+  posts natively (often YouTube) it can be weeks or months older than the real
+  latest post.
+- `handle` is served only where Buffer's channel name is the account handle:
+  Instagram, X, Mastodon and LinkedIn. On Bluesky, Facebook and YouTube Buffer
+  only exposes the display name, so `handle` is absent there and clients should
+  fall back to `displayName`.
+
 Every network is served in that one shape. `platform` is one of `bluesky`,
 `facebook`, `google-business`, `instagram`, `linkedin`, `mastodon`, `pinterest`,
 `substack`, `threads`, `tiktok`, `whatsapp`, `x` or `youtube`. `title` appears
@@ -158,15 +169,15 @@ Configuration is environment variables only. `example.env` documents every one;
 copy it to `.env` for local development (`.env` is gitignored and must never be
 committed). In production these are set on the container.
 
-| Variable              | Required | Purpose                                             |
-| --------------------- | -------- | --------------------------------------------------- |
-| `YOUTUBE_API_KEY`     | yes      | YouTube Data API v3 key, used to classify videos    |
-| `LIVESTREAM_CHANNELS` | yes      | Channels to track, as `handle:slug` pairs           |
-| `EVENTS_CALENDARS`    | yes      | Luma calendars to serve, as `calendarId:slug` pairs |
-| `BUFFER_API_TOKEN`    | no       | Buffer personal API key, used by `/socials`         |
-| `SOCIAL_BRANDS`       | no       | Brands to serve, as `slug:channelId\|channelId`     |
-| `CORS_ORIGINS`        | no       | Sites allowed to read the API from a browser        |
-| `PORT`                | no       | Listen port, defaults to `3000`                     |
+| Variable              | Required  | Purpose                                             |
+| --------------------- | --------- | --------------------------------------------------- |
+| `YOUTUBE_API_KEY`     | yes       | YouTube Data API v3 key, used to classify videos    |
+| `LIVESTREAM_CHANNELS` | yes       | Channels to track, as `handle:slug` pairs           |
+| `EVENTS_CALENDARS`    | yes       | Luma calendars to serve, as `calendarId:slug` pairs |
+| `BUFFER_API_TOKEN`    | if brands | Buffer personal API key, used by `/socials`         |
+| `SOCIAL_BRANDS`       | no        | Brands to serve, as `slug:channelId\|channelId`     |
+| `CORS_ORIGINS`        | no        | Sites allowed to read the API from a browser        |
+| `PORT`                | no        | Listen port, defaults to `3000`                     |
 
 `LIVESTREAM_CHANNELS` is a comma-separated list of `handle:slug` pairs:
 
@@ -217,7 +228,8 @@ SOCIAL_BRANDS=home-assistant:64a1…|64a2…,esphome:64b1…
 
 Network names, handles and avatars are read from Buffer at runtime. Unlike the
 other lists, `SOCIAL_BRANDS` is optional: left unset, `/socials` serves no
-brands and Buffer is never called. Set but malformed still fails startup. A
+brands and Buffer is never called. Set but malformed, or set without
+`BUFFER_API_TOKEN`, fails startup. A
 channel ID Buffer does not know (disconnected, or mistyped) is logged and left
 out, without affecting the brand's other channels.
 

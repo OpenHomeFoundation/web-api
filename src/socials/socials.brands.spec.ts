@@ -1,4 +1,4 @@
-import { parseBrands } from './socials.brands';
+import { loadBrands, parseBrands } from './socials.brands';
 
 describe('parseBrands', () => {
   it('parses slug:channelId pairs, with several channels per brand', () => {
@@ -42,4 +42,26 @@ describe('parseBrands', () => {
     expect(() => parseBrands('a:aaa,b:aaa')).toThrow('under both "a" and "b"');
     expect(() => parseBrands('a:aaa|aaa')).toThrow('twice for "a"');
   });
+});
+
+describe('loadBrands', () => {
+  it('returns the parsed brands when the Buffer API key is set', () => {
+    expect(loadBrands('a:aaa', 'token')).toEqual([
+      { slug: 'a', channelIds: ['aaa'] },
+    ]);
+  });
+
+  it('needs no key when no brands are configured', () => {
+    expect(loadBrands(undefined, undefined)).toEqual([]);
+    expect(loadBrands(' , ', '')).toEqual([]);
+  });
+
+  it.each([undefined, '', '  '])(
+    'fails startup when brands are set but the key is %j',
+    (token) => {
+      expect(() => loadBrands('a:aaa', token)).toThrow(
+        'SOCIAL_BRANDS is set but BUFFER_API_TOKEN is not',
+      );
+    },
+  );
 });
