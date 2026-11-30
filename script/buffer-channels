@@ -8,21 +8,26 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if [[ -z "${BUFFER_API_TOKEN:-}" && -f .env ]]; then
-  BUFFER_API_TOKEN="$(grep -E '^BUFFER_API_TOKEN=' .env | tail -n 1 | cut -d= -f2-)"
-fi
-if [[ -z "${BUFFER_API_TOKEN:-}" ]]; then
-  echo "BUFFER_API_TOKEN is not set (in the environment or .env)" >&2
-  exit 1
-fi
-export BUFFER_API_TOKEN
-
 node --input-type=module <<'JS'
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+
+// The environment wins, as it does for the app. .env is parsed as dotenv, so
+// quotes and inline comments are handled the way the app's ConfigModule does.
+let token = process.env.BUFFER_API_TOKEN;
+if (!token && existsSync('.env')) {
+  token = parseEnv(readFileSync('.env', 'utf8')).BUFFER_API_TOKEN;
+}
+if (!token) {
+  console.error('BUFFER_API_TOKEN is not set (in the environment or .env)');
+  process.exit(1);
+}
+
 const query = async (query, variables = {}) => {
   const res = await fetch('https://api.buffer.com', {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${process.env.BUFFER_API_TOKEN}`,
+      authorization: `Bearer ${token}`,
       'content-type': 'application/json',
     },
     body: JSON.stringify({ query, variables }),
