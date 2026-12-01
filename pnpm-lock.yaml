@@ -260,7 +260,7 @@ importers:
         version: 30.5.2(@types/node@26.6.6)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.6.6)(typescript@5.9.3))
       likec4:
         specifier: ^1.59.1
-        version: 1.61.0(@types/node@26.6.6)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(terser@5.48.0)(yaml@2.9.1)
+        version: 1.61.1(@types/node@26.6.6)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(terser@5.48.0)(yaml@2.9.1)
       lint-staged:
         specifier: ^17.1.0
         version: 17.6.2
@@ -1062,14 +1062,17 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@likec4/core@1.61.0':
-    resolution: {integrity: sha512-9G/VOPv/1PgFdg+bWQCoe3oZo0KqRunln5SzxHKZxgsU8KPl6XMubJFk5lz8f26KqGozPt69G3Ud3CQLIoWkVw==}
-
   '@likec4/icons@1.46.5':
     resolution: {integrity: sha512-CB3Uq+E2XBZsBlbJJUlGcVHmyXwn55FQJqbxDqAR3DdwRgesBl1J/i6HDbH2+xKbDBSk3rojGK8/0THCmPa/5A==}
     peerDependencies:
       react: ^18.x || ^19.x
       react-dom: ^18.x || ^19.x
+
+  '@likec4/log@1.61.1':
+    resolution: {integrity: sha512-U06HRNComYManxim8xbSDgmNmdGPFZcVIkugYIw3Zvo0MfRU68X7fv6YwzpqmnozQsOn3oaATzi7ARWEiBfzmQ==}
+
+  '@logtape/logtape@2.4.2':
+    resolution: {integrity: sha512-YJyC1gEMgWmTqJTRtKkjgasEbi8/0gP7Dj8n6bL46gQIAhpTY8uXJ+1QYMOgF5asotlGMvy3G7ejXUe45Yd1MQ==}
 
   '@lukeed/csprng@1.1.0':
     resolution: {integrity: sha512-Z7C/xXCiGWsg0KuKsHTKJxbWhpI3Vs5GwLfOean7MGyVFGqdRgBbAjOCh6u4bbjPc/8MJ2pZmK/0DLdCbivLDA==}
@@ -3047,8 +3050,8 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  likec4@1.61.0:
-    resolution: {integrity: sha512-v/yR/CuhUgTVvG4AuqRHoUyOJkGoDbQFMpOfpIY8X4BJPTeVbDmnR5FoWFnhGn8Qg52mMPgsPC/skLDrwydC4A==}
+  likec4@1.61.1:
+    resolution: {integrity: sha512-RYbwrhl2EpwH69r6oL7C3lyDSilX1jcEu4nL6QQD08+XCCff3ZDkhHXvoPAX9h+cKjRNBuF1TMJ2JRLjS981Qw==}
     engines: {node: '>=22.23.3'}
     hasBin: true
     peerDependencies:
@@ -5059,16 +5062,16 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@likec4/core@1.61.0':
-    dependencies:
-      immer: 11.1.21
-      type-fest: 4.41.0
-      zod: 4.6.7
-
   '@likec4/icons@1.46.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+
+  '@likec4/log@1.61.1':
+    dependencies:
+      '@logtape/logtape': 2.4.2
+
+  '@logtape/logtape@2.4.2': {}
 
   '@lukeed/csprng@1.1.0': {}
 
@@ -7216,12 +7219,12 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  likec4@1.61.0(@types/node@26.6.6)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(terser@5.48.0)(yaml@2.9.1):
+  likec4@1.61.1(@types/node@26.6.6)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(terser@5.48.0)(yaml@2.9.1):
     dependencies:
       '@floating-ui/dom': 1.8.0
       '@hpcc-js/wasm-graphviz': 1.29.2
-      '@likec4/core': 1.61.0
       '@likec4/icons': 1.46.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@likec4/log': 1.61.1
       '@mantine/core': 9.7.4(@mantine/hooks@9.7.4(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@mantine/hooks': 9.7.4(react@19.3.1)
       '@vitejs/plugin-react': 6.1.2(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1))
