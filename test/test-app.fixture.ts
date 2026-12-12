@@ -9,6 +9,7 @@ import { EventsModule } from '../src/events';
 import { HealthModule } from '../src/health';
 import { getVersionInfo } from '../src/health/version';
 import { LivestreamModule } from '../src/livestream';
+import { SocialsModule } from '../src/socials';
 import {
   setupCors,
   setupSecurity,
@@ -45,6 +46,7 @@ export interface TestAppOptions {
  */
 const CHANNELS = 'FixtureAlpha:fixture-alpha';
 const CALENDARS = 'cal-fixture:fixture-events';
+const BRANDS = 'fixture-brand:chan-fixture';
 
 /**
  * Minimal stand-ins for the upstreams the polling services talk to on
@@ -57,6 +59,15 @@ const fetchStub = (input: unknown): Response => {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
+  }
+  if (url.hostname === 'api.buffer.com') {
+    return new Response(
+      JSON.stringify({ data: { account: { organizations: [] } } }),
+      {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      },
+    );
   }
   if (url.hostname === 'api.luma.com') {
     return new Response(
@@ -92,12 +103,15 @@ export const startTestApp = async ({
             YOUTUBE_API_KEY: 'test-key',
             LIVESTREAM_CHANNELS: CHANNELS,
             EVENTS_CALENDARS: CALENDARS,
+            SOCIAL_BRANDS: BRANDS,
+            BUFFER_API_TOKEN: 'test-token',
           }),
         ],
       }),
       HealthModule.register({ version: getVersionInfo() }),
       LivestreamModule,
       EventsModule,
+      SocialsModule,
     ],
     providers: [AppGateway],
   }).compile();
