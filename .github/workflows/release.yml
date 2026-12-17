@@ -11,15 +11,15 @@ on:
         required: true
         type: string
 
-concurrency:
-  group: '${{ github.workflow }}'
-  cancel-in-progress: true
-
 jobs:
   deploy_container:
     name: Build Container
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    # A newer release cancels an older build, never a deploy in progress.
+    concurrency:
+      group: '${{ github.workflow }}-build'
+      cancel-in-progress: true
     outputs:
       version: ${{ steps.version.outputs.version }}
       digest: ${{ steps.build.outputs.digest }}
@@ -147,10 +147,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.image.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           gh attestation verify "oci://$IMAGE@$DIGEST" \
             --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$VERSION" \
+            --deny-self-hosted-runners
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
