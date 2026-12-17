@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/OpenHomeFoundation/web-api/compare/v0.4.2...v0.4.3) (2026-12-17)
+
+
+### Miscellaneous Chores
+
+* release 0.4.3 ([#196](https://github.com/OpenHomeFoundation/web-api/issues/196)) ([045ff4f](https://github.com/OpenHomeFoundation/web-api/commit/045ff4f6742bbd2034a63a3f15a978a1fdf1488f))
+
 ## [0.4.2](https://github.com/OpenHomeFoundation/web-api/compare/v0.4.1...v0.4.2) (2026-10-23)
 
 
