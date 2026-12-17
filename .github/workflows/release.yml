@@ -4,15 +4,25 @@ on:
   release:
     types:
       - published
-
-concurrency:
-  group: '${{ github.workflow }}'
-  cancel-in-progress: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing release tag to deploy again (vX.Y.Z)
+        required: true
+        type: string
 
 jobs:
   deploy_container:
-    name: Deploy Container
+    name: Build Container
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    # A newer release cancels an older build, never a deploy in progress.
+    concurrency:
+      group: '${{ github.workflow }}-build'
+      cancel-in-progress: true
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -77,80 +87,140 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-      - name: Update Terraform variable set
+  deploy:
+    name: Deploy to ECS
+    needs: deploy_container
+    # Runs after a release build, or on its own for a manual redeploy.
+    if: >-
+      always() && (needs.deploy_container.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && needs.deploy_container.result == 'skipped'))
+    runs-on: ubuntu-latest
+    # Releases deploy from v* tags, manual redeploys from main.
+    environment: ${{ github.event_name == 'release' && 'production' || 'production-manual' }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+    env:
+      IMAGE: ghcr.io/openhomefoundation/web-api
+      AWS_REGION: eu-central-1
+      CLUSTER: ohf-services
+      SERVICE: web-api
+      CONTAINER: web-api
+      PARAMETER: /deploy/web-api/image_tag
+    steps:
+      - name: Resolve version
+        id: version
         env:
-          TF_TOKEN: ${{ secrets.TERRAFORM_CLOUD_TOKEN }}
-          VARSET_ID: ${{ secrets.TERRAFORM_CLOUD_VARSET_ID }}
-          VAR_KEY: web_api_image_tag
+          VERSION: ${{ needs.deploy_container.outputs.version || inputs.version }}
+        run: |
+          # Whole-string match: grep would accept a multi-line input.
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Not a valid release tag (vX.Y.Z)" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Deploy by digest: a tag in GHCR can be overwritten, a digest cannot.
+      # Manual runs look the digest up from the tag.
+      - name: Resolve image digest
+        id: image
+        env:
+          BUILT_DIGEST: ${{ needs.deploy_container.outputs.digest }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          variable_id=$(curl -sSL \
-            --header "Authorization: Bearer $TF_TOKEN" \
-            --header "Content-Type: application/vnd.api+json" \
-            --request GET \
-              "https://app.terraform.io/api/v2/varsets/$VARSET_ID/relationships/vars" \
-              | jq -r --arg k "$VAR_KEY" '.data[] | select(.attributes.key == $k) | .id')
-
-          if [ -z "$variable_id" ] || [ "$variable_id" = "null" ]; then
-            echo "::error::Variable '$VAR_KEY' not found in the configured variable set" >&2
+          digest="$BUILT_DIGEST"
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" \
+              --format '{{json .Manifest}}' | jq -r '.digest')
+          fi
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not resolve a digest for $IMAGE:$VERSION" >&2
             exit 1
           fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-          # Discard the response body: it echoes the full variable object (and
-          # would expose the value of any sensitive variable). --fail keeps a
-          # non-2xx from passing silently now that the body is dropped.
-          curl -sSL --fail -o /dev/null \
-            --header "Authorization: Bearer $TF_TOKEN" \
-            --header "Content-Type: application/vnd.api+json" \
-            --request PATCH \
-            --data "$(jq -n --arg v "$VERSION" '{data: {type: "vars", attributes: {value: $v}}}')" \
-              "https://app.terraform.io/api/v2/varsets/$VARSET_ID/relationships/vars/$variable_id"
-
-      - name: Trigger Terraform apply
+      # Only images built and attested by this repo's release workflow deploy.
+      - name: Verify build provenance
         env:
-          TF_TOKEN: ${{ secrets.TERRAFORM_CLOUD_TOKEN }}
-          TF_ORG: ohf
-          TF_WORKSPACE: web-api
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.image.outputs.digest }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # The variable set update above does not queue a run on its own, so we
-          # create one explicitly and let Terraform Cloud apply it without manual
-          # confirmation. web-api is its own workspace/state, so this only
-          # deploys web-api — shared infrastructure is untouched.
-          workspace_id=$(curl -sSL \
-            --header "Authorization: Bearer $TF_TOKEN" \
-            --header "Content-Type: application/vnd.api+json" \
-            --request GET \
-              "https://app.terraform.io/api/v2/organizations/$TF_ORG/workspaces/$TF_WORKSPACE" \
-              | jq -r '.data.id')
+          gh attestation verify "oci://$IMAGE@$DIGEST" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$VERSION" \
+            --deny-self-hosted-runners
 
-          if [ -z "$workspace_id" ] || [ "$workspace_id" = "null" ]; then
-            echo "::error::Could not resolve Terraform Cloud workspace '$TF_WORKSPACE'" >&2
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::069152737804:role/web-api-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      # A release only moves forward, so an old tag published as a new release
+      # cannot roll back by accident. Downgrades go through a manual run.
+      - name: Refuse release downgrades
+        if: github.event_name == 'release'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          current=$(aws ssm get-parameter --name "$PARAMETER" \
+            --query 'Parameter.Value' --output text)
+          if [[ ! "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Deployed version in $PARAMETER is not a release tag" >&2
+            exit 1
+          fi
+          newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)
+          if [ "$VERSION" = "$current" ] || [ "$newest" != "$VERSION" ]; then
+            echo "::error::$VERSION is not newer than the deployed $current; use a manual run" >&2
             exit 1
           fi
 
-          run_id=$(curl -sSL \
-            --header "Authorization: Bearer $TF_TOKEN" \
-            --header "Content-Type: application/vnd.api+json" \
-            --request POST \
-            --data "$(jq -n --arg ws "$workspace_id" --arg v "$VERSION" '{
-              data: {
-                type: "runs",
-                attributes: {
-                  message: "Deploy web-api \($v) (release action)",
-                  "auto-apply": true
-                },
-                relationships: {
-                  workspace: { data: { type: "workspaces", id: $ws } }
-                }
-              }
-            }')" \
-              "https://app.terraform.io/api/v2/runs" \
-              | jq -r '.data.id')
-
-          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
-            echo "::error::Failed to create Terraform Cloud run" >&2
-            exit 1
+      - name: Register task definition with the new image
+        id: taskdef
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].taskDefinition' --output text)
+          aws ecs describe-task-definition --task-definition "$current" --include TAGS > current.json
+          # Same definition, only this container's image changes.
+          jq --arg c "$CONTAINER" --arg img "$IMAGE@$DIGEST" '
+            .taskDefinition
+            | .containerDefinitions |= map(if .name == $c then .image = $img else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                  .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
+          ' current.json > new.json
+          tags=$(jq -c '.tags // []' current.json)
+          if [ "$tags" != "[]" ]; then
+            arn=$(aws ecs register-task-definition --cli-input-json file://new.json \
+              --tags "$tags" --query 'taskDefinition.taskDefinitionArn' --output text)
+          else
+            arn=$(aws ecs register-task-definition --cli-input-json file://new.json \
+              --query 'taskDefinition.taskDefinitionArn' --output text)
           fi
+          echo "Registered $arn"
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
 
-          echo "Triggered Terraform Cloud run $run_id (auto-apply) for $TF_WORKSPACE"
+      - name: Roll the service
+        env:
+          TASK_DEFINITION: ${{ steps.taskdef.outputs.arn }}
+        run: |
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" \
+            --task-definition "$TASK_DEFINITION" --query 'service.serviceName' --output text
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+          echo "$SERVICE is stable on $TASK_DEFINITION"
+
+      # Written only after a stable rollout; Terraform reads this parameter so
+      # a later apply keeps the deployed version.
+      - name: Record the deployed version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          aws ssm put-parameter --name "$PARAMETER" --value "$VERSION" \
+            --type String --overwrite --query Version --output text
