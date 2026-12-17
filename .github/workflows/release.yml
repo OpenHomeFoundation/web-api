@@ -95,7 +95,7 @@ jobs:
       always() && (needs.deploy_container.result == 'success' ||
       (github.event_name == 'workflow_dispatch' && needs.deploy_container.result == 'skipped'))
     runs-on: ubuntu-latest
-    # Releases deploy on their own; manual redeploys wait for approval.
+    # Releases deploy from v* tags, manual redeploys from main.
     environment: ${{ github.event_name == 'release' && 'production' || 'production-manual' }}
     concurrency:
       group: deploy-production
@@ -162,8 +162,8 @@ jobs:
           role-to-assume: arn:aws:iam::069152737804:role/web-api-deploy
           aws-region: ${{ env.AWS_REGION }}
 
-      # A release only moves forward: an old tag published as a new release
-      # must not deploy without approval. Downgrades go through a manual run.
+      # A release only moves forward, so an old tag published as a new release
+      # cannot roll back by accident. Downgrades go through a manual run.
       - name: Refuse release downgrades
         if: github.event_name == 'release'
         env:
@@ -171,6 +171,10 @@ jobs:
         run: |
           current=$(aws ssm get-parameter --name "$PARAMETER" \
             --query 'Parameter.Value' --output text)
+          if [[ ! "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Deployed version in $PARAMETER is not a release tag" >&2
+            exit 1
+          fi
           newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)
           if [ "$VERSION" = "$current" ] || [ "$newest" != "$VERSION" ]; then
             echo "::error::$VERSION is not newer than the deployed $current; use a manual run" >&2
