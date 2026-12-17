@@ -95,7 +95,8 @@ jobs:
       always() && (needs.deploy_container.result == 'success' ||
       (github.event_name == 'workflow_dispatch' && needs.deploy_container.result == 'skipped'))
     runs-on: ubuntu-latest
-    environment: production
+    # Releases deploy on their own; manual redeploys wait for approval.
+    environment: ${{ github.event_name == 'release' && 'production' || 'production-manual' }}
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -160,6 +161,21 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::069152737804:role/web-api-deploy
           aws-region: ${{ env.AWS_REGION }}
+
+      # A release only moves forward: an old tag published as a new release
+      # must not deploy without approval. Downgrades go through a manual run.
+      - name: Refuse release downgrades
+        if: github.event_name == 'release'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          current=$(aws ssm get-parameter --name "$PARAMETER" \
+            --query 'Parameter.Value' --output text)
+          newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)
+          if [ "$VERSION" = "$current" ] || [ "$newest" != "$VERSION" ]; then
+            echo "::error::$VERSION is not newer than the deployed $current; use a manual run" >&2
+            exit 1
+          fi
 
       - name: Register task definition with the new image
         id: taskdef
