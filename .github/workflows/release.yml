@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -101,7 +102,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: read
     env:
+      IMAGE: ghcr.io/openhomefoundation/web-api
       AWS_REGION: eu-central-1
       CLUSTER: ohf-services
       SERVICE: web-api
@@ -120,6 +123,35 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # Deploy by digest: a tag in GHCR can be overwritten, a digest cannot.
+      # Manual runs look the digest up from the tag.
+      - name: Resolve image digest
+        id: image
+        env:
+          BUILT_DIGEST: ${{ needs.deploy_container.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          digest="$BUILT_DIGEST"
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" \
+              --format '{{json .Manifest}}' | jq -r '.digest')
+          fi
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not resolve a digest for $IMAGE:$VERSION" >&2
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # Only images built and attested by this repo's release workflow deploy.
+      - name: Verify build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          gh attestation verify "oci://$IMAGE@$DIGEST" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
@@ -129,13 +161,13 @@ jobs:
       - name: Register task definition with the new image
         id: taskdef
         env:
-          IMAGE: ghcr.io/openhomefoundation/web-api:${{ steps.version.outputs.version }}
+          DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
             --query 'services[0].taskDefinition' --output text)
           aws ecs describe-task-definition --task-definition "$current" --include TAGS > current.json
           # Same definition, only this container's image changes.
-          jq --arg c "$CONTAINER" --arg img "$IMAGE" '
+          jq --arg c "$CONTAINER" --arg img "$IMAGE@$DIGEST" '
             .taskDefinition
             | .containerDefinitions |= map(if .name == $c then .image = $img else . end)
             | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
