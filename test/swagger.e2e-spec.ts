@@ -358,6 +358,9 @@ describe('Swagger (e2e)', () => {
       '/events/{slug}',
       '/livestream',
       '/livestream/{slug}',
+      '/socials',
+      '/socials/{brand}',
+      '/socials/{brand}/{platform}',
     ]);
   });
 });

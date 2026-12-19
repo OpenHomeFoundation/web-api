@@ -115,7 +115,8 @@ export function setupSwagger(app: INestApplication): void {
       'Public web API for openhomefoundation.org. Serves the livestream status ' +
         "of the foundation's YouTube channels, derived from their feeds and the " +
         "YouTube Data API, and the events of the foundation's Luma calendars, " +
-        'read from their iCalendar feeds.',
+        'read from their iCalendar feeds, and the latest social media posts of ' +
+        "the foundation's brands, read from Buffer.",
     )
     .setVersion(getVersionInfo().version)
     .build();

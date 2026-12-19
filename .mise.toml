@@ -50,6 +50,10 @@ run = "pnpm run format"
 description = "Check formatting without writing"
 run = "pnpm run format:check"
 
+[tasks."buffer:channels"]
+description = "List the Buffer channel IDs SOCIAL_BRANDS can use"
+run = "./script/buffer-channels"
+
 [tasks.typecheck]
 description = "Type-check with tsc"
 run = "pnpm run typecheck"
