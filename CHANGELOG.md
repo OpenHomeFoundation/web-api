@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/OpenHomeFoundation/web-api/compare/v0.4.3...v0.5.0) (2026-12-21)
+
+
+### Features
+
+* add /socials endpoints serving each brand's latest posts from Buffer ([#169](https://github.com/OpenHomeFoundation/web-api/issues/169)) ([f360886](https://github.com/OpenHomeFoundation/web-api/commit/f36088634dc223b9bbe20ee14d96de0a11611583))
+
+
+### Bug Fixes
+
+* **deps:** update dependency helmet to v9 ([#192](https://github.com/OpenHomeFoundation/web-api/issues/192)) ([2b96808](https://github.com/OpenHomeFoundation/web-api/commit/2b96808fce4281b9a7afac2d086280475230283b))
+* **deps:** update node.js to v26.15.1 ([#146](https://github.com/OpenHomeFoundation/web-api/issues/146)) ([d4b66ca](https://github.com/OpenHomeFoundation/web-api/commit/d4b66cab376fb21f8738e6062357588c121c59d2))
+
 ## [0.4.3](https://github.com/OpenHomeFoundation/web-api/compare/v0.4.2...v0.4.3) (2026-12-17)
 
 
