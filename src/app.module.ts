@@ -5,6 +5,7 @@ import { EventsModule } from './events';
 import { HealthModule } from './health';
 import { getVersionInfo } from './health/version';
 import { LivestreamModule } from './livestream';
+import { SocialsModule } from './socials';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { LivestreamModule } from './livestream';
     HealthModule.register({ version: getVersionInfo() }),
     LivestreamModule,
     EventsModule,
+    SocialsModule,
   ],
   providers: [AppGateway],
 })

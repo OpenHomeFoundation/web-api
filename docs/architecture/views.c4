@@ -30,6 +30,7 @@ views {
       webapi,
       youtube,
       luma,
+      buffer,
       platform
 
     autoLayout TopBottom
@@ -56,6 +57,7 @@ views {
       youtube,
       youtube.*,
       luma,
+      buffer,
       platform
 
     autoLayout TopBottom
@@ -78,6 +80,7 @@ views {
       youtube,
       youtube.*,
       luma,
+      buffer,
       platform
 
     autoLayout TopBottom
