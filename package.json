@@ -1,7 +1,7 @@
 {
   "name": "web-api",
   "version": "0.5.0",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "build": "nest build",
     "start": "nest start",
